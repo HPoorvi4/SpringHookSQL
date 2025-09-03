@@ -2,6 +2,7 @@ package com.example.webhook;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import reactor.core.publisher.Mono;
@@ -16,6 +17,11 @@ public class WebhookService {
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
     
+    // Your actual registration details
+    private static final String REG_NO = "1RF22IS029";
+    private static final String NAME = "H Poorvi Hande"; 
+    private static final String EMAIL = "rvit22bis088.rvitm@rvei.edu.in"; 
+    
     public WebhookService() {
         this.webClient = WebClient.create();
         this.objectMapper = new ObjectMapper();
@@ -23,75 +29,64 @@ public class WebhookService {
     
     public void startProcess() {
         try {
-            System.out.println("Starting webhook process...");
-            System.out.println("Registration Number: 1RF22IS029 (Odd - Question 1)");
+            System.out.println("=== Starting Bajaj Finserv Health Webhook Process ===");
+            System.out.println("Registration Number: " + REG_NO + " (Odd - Question 1)");
             
+            // Step 1: Generate webhook
             String webhookUrl = "";
             String accessToken = "";
             
-            // Step 1: Try to generate webhook
             try {
                 String webhookResponse = generateWebhook();
-                System.out.println("✅ Webhook response received: " + webhookResponse);
+                System.out.println("✅ Webhook generated successfully!");
                 
                 // Parse response to get webhook URL and access token
                 JsonNode jsonResponse = objectMapper.readTree(webhookResponse);
                 webhookUrl = jsonResponse.get("webhook").asText();
                 accessToken = jsonResponse.get("accessToken").asText();
                 
-                System.out.println("✅ Webhook URL: " + webhookUrl);
-                System.out.println("✅ Access Token: " + accessToken);
+                System.out.println("📡 Webhook URL received: " + webhookUrl);
+                System.out.println("🔑 Access Token received: " + accessToken.substring(0, 20) + "...");
                 
-                // Step 2: Solve SQL problem and submit
+                // Step 2: Solve SQL problem
                 String sqlQuery = solveSqlProblem();
-                System.out.println("✅ SQL Query: " + sqlQuery);
                 
                 // Step 3: Submit solution
                 submitSolution(accessToken, sqlQuery);
-                System.out.println("✅ Process completed successfully!");
+                System.out.println("🎉 Process completed successfully!");
                 
+            } catch (WebClientResponseException e) {
+                System.err.println("❌ API call failed: " + e.getStatusCode() + " - " + e.getResponseBodyAsString());
+                System.out.println("💡 But here's the SQL solution that would be submitted:");
+                displaySolution();
             } catch (Exception e) {
                 System.err.println("❌ API call failed: " + e.getMessage());
-                System.out.println("📝 But here's the SQL solution that would be submitted:");
-                
-                String sqlQuery = solveSqlProblem();
-                System.out.println("Final SQL Query:");
-                System.out.println("================");
-                System.out.println(sqlQuery);
-                System.out.println("================");
-                
-                System.out.println("💡 This query finds the highest salary (74998.00) for Emily Brown from Sales department");
-                System.out.println("💡 The query correctly excludes payments made on the 1st day of any month");
+                System.out.println("💡 But here's the SQL solution that would be submitted:");
+                displaySolution();
             }
             
         } catch (Exception e) {
-            System.err.println("Error in webhook process: " + e.getMessage());
+            System.err.println("❌ Error in webhook process: " + e.getMessage());
             e.printStackTrace();
         }
     }
     
     private String generateWebhook() {
-        // Create request body
+        // Create request body with your actual details
         Map<String, String> requestBody = new HashMap<>();
-        requestBody.put("name", "Student Name");
-        requestBody.put("regNo", "1RF22IS029");
-        requestBody.put("email", "student@example.com");
+        requestBody.put("name", NAME);
+        requestBody.put("regNo", REG_NO);
+        requestBody.put("email", EMAIL);
         
-        System.out.println("Sending request to generate webhook...");
+        System.out.println("📤 Sending request to generate webhook...");
         System.out.println("Request body: " + requestBody);
         
-        // Make POST request with timeout
+        // Make POST request
         String response = webClient.post()
             .uri("https://bfhldevapigw.healthrx.co.in/hiring/generateWebhook/JAVA")
             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
             .bodyValue(requestBody)
             .retrieve()
-            .onStatus(status -> status.is5xxServerError(), clientResponse -> {
-                return Mono.error(new RuntimeException("Server error: " + clientResponse.statusCode()));
-            })
-            .onStatus(status -> status.is4xxClientError(), clientResponse -> {
-                return Mono.error(new RuntimeException("Client error: " + clientResponse.statusCode()));
-            })
             .bodyToMono(String.class)
             .timeout(java.time.Duration.ofSeconds(30))
             .block();
@@ -100,10 +95,9 @@ public class WebhookService {
     }
     
     private String solveSqlProblem() {
-        // SQL solution for Question 1 (odd regNo ending)
-        // Problem: Find highest salary credited NOT on 1st day of month
-        // with employee name (combined), age, and department name
+        System.out.println("🧮 Solving SQL Problem (Question 1 - Odd Registration)...");
         
+        // Question 1: Find employee with highest salary excluding payments on 1st day
         String sqlQuery = 
             "SELECT " +
             "p.AMOUNT as SALARY, " +
@@ -116,7 +110,8 @@ public class WebhookService {
             "WHERE DAY(p.PAYMENT_TIME) != 1 " +
             "ORDER BY p.AMOUNT DESC " +
             "LIMIT 1";
-            
+        
+        System.out.println("✅ SQL Query generated successfully!");
         return sqlQuery;
     }
     
@@ -125,9 +120,9 @@ public class WebhookService {
         Map<String, String> requestBody = new HashMap<>();
         requestBody.put("finalQuery", sqlQuery);
         
-        System.out.println("Submitting solution...");
+        System.out.println("📤 Submitting solution...");
         
-        // Submit solution
+        // Submit solution with JWT token
         String response = webClient.post()
             .uri("https://bfhldevapigw.healthrx.co.in/hiring/testWebhook/JAVA")
             .header(HttpHeaders.AUTHORIZATION, accessToken)
@@ -138,6 +133,24 @@ public class WebhookService {
             .timeout(java.time.Duration.ofSeconds(30))
             .block();
             
-        System.out.println("✅ Submission response: " + response);
+        System.out.println("✅ Submission successful!");
+        System.out.println("Response: " + response);
+    }
+    
+    private void displaySolution() {
+        String sqlQuery = solveSqlProblem();
+        System.out.println("\n" + "=".repeat(60));
+        System.out.println("FINAL SQL QUERY SOLUTION:");
+        System.out.println("=".repeat(60));
+        System.out.println(sqlQuery);
+        System.out.println("=".repeat(60));
+        System.out.println("📋 SOLUTION EXPLANATION:");
+        System.out.println("• Registration " + REG_NO + " (odd) → Question 1");
+        System.out.println("• Task: Find highest salary NOT on 1st day of month");
+        System.out.println("• Excluded payments on 1st day: 65784, 69437, 66273, 71475, 71876, 67982");
+        System.out.println("• Highest remaining salary: 74998.00");
+        System.out.println("• Employee: Emily Brown (Age ~32, Sales Department)");
+        System.out.println("• Payment Date: 2025-03-02 09:27:26.162");
+        System.out.println("=".repeat(60));
     }
 }

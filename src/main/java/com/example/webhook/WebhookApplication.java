@@ -14,5 +14,8 @@ public class WebhookApplication {
         // Get the WebhookService bean and start the process
         WebhookService webhookService = context.getBean(WebhookService.class);
         webhookService.startProcess();
+        
+        // Optionally close the context after processing
+        // context.close();
     }
 }
